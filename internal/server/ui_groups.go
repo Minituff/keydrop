@@ -67,6 +67,9 @@ type requestCard struct {
 	// Color is the palette name for the card's left border: the existing
 	// group's, else one picked from the prefilled name.
 	Color string
+	// Proposed is set when a request on the card carries an agent's
+	// proposed description, which saving can approve.
+	Proposed bool
 	// AskedBy is who made the first request, "" if that token is gone.
 	AskedBy string
 	// Title heads the card. Never the agent's label: that's shown only
@@ -90,6 +93,7 @@ func (s *Server) requestCards(pending []store.Secret) []requestCard {
 		}
 		c := &cards[i]
 		c.Requests = append(c.Requests, sec)
+		c.Proposed = c.Proposed || sec.Ext != nil && sec.Ext.Proposal != nil
 		if len(c.Requests) == 1 {
 			c.AskedBy = sec.RequestedBy
 		}
@@ -223,7 +227,12 @@ func (s *Server) handleFillRequests(w http.ResponseWriter, r *http.Request, _ st
 	var fills []store.Fill
 	for _, n := range names { // in the form's order
 		if v, ok := values[n]; ok {
-			fills = append(fills, store.Fill{Name: n, Value: v, Variable: r.PostFormValue("kind."+n) == "variable"})
+			f := store.Fill{Name: n, Value: v, Variable: r.PostFormValue("kind."+n) == "variable"}
+			if r.PostFormValue("approvedesc") == "yes" {
+				// The version shown on the card, so only the text the admin saw is approved.
+				f.Proposal = r.PostFormValue("proposal." + n)
+			}
+			fills = append(fills, f)
 		}
 	}
 	existed := false
@@ -250,6 +259,9 @@ func (s *Server) handleFillRequests(w http.ResponseWriter, r *http.Request, _ st
 			detail += ", as a variable"
 		}
 		s.event(r, "admin", "secret.set", ref, detail)
+		if f.DescriptionBy != "" {
+			s.event(r, "admin", "secret.proposal.approve", ref, "with the value")
+		}
 		saved = append(saved, f.Name)
 	}
 	refs := make([]string, len(saved))
@@ -268,6 +280,38 @@ func (s *Server) handleFillRequests(w http.ResponseWriter, r *http.Request, _ st
 		q.Set("g", "1")
 	}
 	http.Redirect(w, r, "/?"+q.Encode(), http.StatusSeeOther)
+}
+
+// handleRejectRequests deletes every request on a card: the admin's
+// "no" to the whole ask. All or nothing, like filling it.
+func (s *Server) handleRejectRequests(w http.ResponseWriter, r *http.Request, _ string, se *session) {
+	ns := r.PostFormValue("namespace")
+	names := r.PostForm["name"]
+	stale := !store.ValidName(ns) || len(names) == 0 || len(names) > store.MaxBatch
+	for i, n := range names {
+		stale = stale || !store.ValidSecretName(n) || slices.Contains(names[:i], n)
+	}
+	if stale {
+		s.renderInbox(w, r, se, http.StatusBadRequest, "That form is out of date. Reload the page and try again.")
+		return
+	}
+	rejected, err := s.store.RejectRequests(ns, names)
+	switch {
+	case errors.Is(err, store.ErrNotPending):
+		s.renderInbox(w, r, se, http.StatusConflict, err.Error()+". Someone may have filled or deleted it; nothing was rejected. Reload the page.")
+		return
+	case err != nil:
+		s.renderInbox(w, r, se, http.StatusInternalServerError, err.Error()+". Nothing was rejected.")
+		return
+	}
+	for _, f := range rejected {
+		detail := "rejected request from a revoked token"
+		if f.RequestedBy != "" {
+			detail = "rejected request from " + f.RequestedBy
+		}
+		s.event(r, "admin", "secret.delete", ns+"/"+f.Name, detail)
+	}
+	http.Redirect(w, r, "/inbox?msg=reqrejected", http.StatusSeeOther)
 }
 
 // ---- the groups page ----

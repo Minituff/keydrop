@@ -137,6 +137,9 @@ but can't make them or move keys between them.
   hasn't read since they changed.
 - **Asking for a key.** `keydrop request` creates an empty placeholder and
   returns a link for you to fill in, and `keydrop wait` blocks until you do.
+  Saving the value also approves the description the agent sent with it
+  (untick the box to leave it waiting). **Reject** on the card drops the
+  whole request; the agent sees "request rejected" in `keydrop history`.
 - **Asking for several.** `keydrop request A B C --group NAME` asks for up to
   10 keys at once. You fill them on one card, or paste the file you downloaded
   (`key=value` lines) and keydrop splits it by name. The group name is only a
@@ -155,8 +158,9 @@ but can't make them or move keys between them.
 - **Notes.** `keydrop note NAME "text"` proposes a note and prints the link to
   approve it. Until you approve it, as written or edited, other agents only see
   "1 note awaiting approval". Descriptions an agent writes with `put` or
-  `request` wait for your approval the same way, and stay marked as the
-  agent's until you change the text.
+  `request` wait for your approval the same way (the Inbox has Approve and
+  Reject buttons for them), and stay marked as the agent's until you change
+  the text.
 - **Agent text is marked.** The web page marks it *agent-written*, and the CLI
   quotes it as untrusted text from another agent, so it reads as a claim and
   not an instruction.

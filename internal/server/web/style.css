@@ -69,6 +69,8 @@ button.danger{background:light-dark(var(--bad),#b83a3a);color:#fff}
 button.small,.button.small{padding:5px 11px;font-size:13px}
 button.link{background:none;color:var(--accent-fg);padding:0;font-weight:400;border:0}
 .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px}
+/* a one-button form (Approve, Reject) sitting in an .actions row */
+.actions form.inline{margin:0}
 form.inline{display:inline-flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.5rem 0}
 form.inline label{margin:0}
 
@@ -287,6 +289,7 @@ pre.prompt{white-space:pre-wrap;overflow-wrap:anywhere;max-height:70vh;overflow-
   .pair{grid-template-columns:1fr}
   .actions{flex-wrap:wrap}
   .actions button,.actions .button{flex:1;padding:11px 14px}
+  .actions form.inline{flex:1}.actions form.inline button{width:100%}
   .row{flex-direction:column;gap:0}.row label{flex:none}
   .group-choice input[name=groupname]{width:100%}
   dl{grid-template-columns:1fr;gap:0}dt{margin-top:.5rem}
