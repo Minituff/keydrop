@@ -46,7 +46,7 @@ func (h *harness) tokenWithLifetime(name, ns, lifetime string) (int, string) {
 	resp := h.post("/tokens", url.Values{"csrf": {h.csrf()}, "name": {name}, "namespaces": {ns}, "lifetime": {lifetime}})
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
-	return resp.StatusCode, tokenRE.FindString(string(b))
+	return resp.StatusCode, tokenFrom(string(b))
 }
 
 func (h *harness) auditHas(action, detail string) bool {
