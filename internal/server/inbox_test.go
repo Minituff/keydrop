@@ -227,3 +227,22 @@ func TestInboxFillLeavesDescriptionWaiting(t *testing.T) {
 		t.Fatalf("not approved: %+v", b)
 	}
 }
+
+// Every proposal that saving a card approves is shown on it: requests in
+// a batch with the same description but different usage aren't merged.
+func TestInboxShowsEveryProposalItApproves(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	tok := h.createToken("bot", "lab")
+	h.api("POST", "/api/v1/requests/batch", tok, map[string]any{"namespace": "lab", "names": []string{"TWO_KEY", "TWO_SECRET"}, "description": "two api", "usage": "curl good"})
+	h.api("POST", "/api/v1/requests", tok, map[string]string{"name": "TWO_SECRET", "description": "two api", "usage": "other usage text"})
+	_, body := h.get("/inbox")
+	for _, want := range []string{"curl good", "other usage text"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("card hides %q but would approve it", want)
+		}
+	}
+	if strings.Count(body, "says it's for") != 2 {
+		t.Fatal("expected both proposals shown")
+	}
+}
