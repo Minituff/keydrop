@@ -81,7 +81,7 @@ the coloured group name.
 | `.group` > `.gh` + `.erow` | Secrets list: a group card, its header, its rows |
 | `.list` | Plain list of links in a panel (agents, groups) |
 | `button` / `.button` | Primary. Add `.secondary` (outline), `.danger`, `.small`, `.link` |
-| `.actions` | Row of buttons under a form; full width on phones |
+| `.actions` | Row of buttons under a form; full width on phones. A one-button `form.inline` can sit in it (Inbox Approve/Reject), and a `<button form="id">` can submit a separate hidden form from the same row (a card's Reject) |
 | `.seg` | Segmented choice: the current option `class="on small"`, others `secondary small` |
 | `.chip`, `.badge`, `.st.new/.soon/.bad/.ok` | Outline chip; status pills |
 | `.flash`, `.error`, `.attn` | Success message, error message, attention banner |

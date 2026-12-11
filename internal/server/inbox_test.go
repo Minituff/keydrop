@@ -130,3 +130,100 @@ func TestStylesheetVersioned(t *testing.T) {
 		}
 	}
 }
+
+// Saving a request card approves the description the agent proposed with
+// it, when the box is left ticked; Reject drops the whole card.
+func TestInboxOneStepApproveAndReject(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	tok := h.createToken("bot", "lab")
+	h.api("POST", "/api/v1/requests", tok, map[string]string{"name": "ONE_KEY", "description": "deploy key for the router"})
+	h.api("POST", "/api/v1/requests/batch", tok, map[string]any{"namespace": "lab", "names": []string{"TWO_KEY", "TWO_SECRET"}, "description": "two api"})
+
+	_, body := h.get("/inbox")
+	sec, _ := h.st.GetSecret("lab", "ONE_KEY")
+	version := sec.Ext.Proposal.Version()
+	for _, want := range []string{`name="approvedesc" value="yes" checked`, `name="proposal.ONE_KEY" value="` + version + `"`, `form="reject-request-lab-ONE_KEY"`, `action="/requests/reject"`, "Reject all"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("inbox lacks %s", want)
+		}
+	}
+
+	// Saving with the box ticked approves the description in the same step:
+	// nothing is left to review.
+	code, _ := h.form("/requests/fill", url.Values{"namespace": {"lab"}, "name": {"ONE_KEY"}, "value.ONE_KEY": {"one-value"}, "approvedesc": {"yes"}, "proposal.ONE_KEY": {version}})
+	if code != http.StatusSeeOther {
+		t.Fatalf("fill: %d", code)
+	}
+	sec, _ = h.st.GetSecret("lab", "ONE_KEY")
+	if sec.Pending || sec.Description != "deploy key for the router" || sec.Ext == nil || sec.Ext.Proposal != nil || sec.Ext.DescriptionBy != "bot" {
+		t.Fatalf("after fill: %+v %+v", sec, sec.Ext)
+	}
+	if !h.auditHas("secret.proposal.approve", "with the value") {
+		t.Fatal("approval not audited")
+	}
+	if _, body = h.get("/inbox"); strings.Contains(body, "description to approve") {
+		t.Fatal("description still waiting after saving with approval")
+	}
+
+	// Reject all: both requests go, it's audited, and the inbox is empty.
+	code, body = h.form("/requests/reject", url.Values{"namespace": {"lab"}, "name": {"TWO_KEY", "TWO_SECRET"}})
+	if code != http.StatusSeeOther || !strings.Contains(body, "Rejected.") || !strings.Contains(body, "Nothing needs you") {
+		t.Fatalf("reject: %d", code)
+	}
+	for _, n := range []string{"TWO_KEY", "TWO_SECRET"} {
+		if _, ok := h.st.GetSecret("lab", n); ok {
+			t.Fatalf("%s still there", n)
+		}
+	}
+	if !h.auditHas("secret.delete", "rejected request from bot") {
+		t.Fatal("reject not audited")
+	}
+	// Again, or on a key with a value: refused, nothing deleted.
+	if code, _ := h.form("/requests/reject", url.Values{"namespace": {"lab"}, "name": {"TWO_KEY"}}); code != http.StatusConflict {
+		t.Fatalf("stale reject: %d", code)
+	}
+	if code, _ := h.form("/requests/reject", url.Values{"namespace": {"lab"}, "name": {"ONE_KEY"}}); code != http.StatusConflict {
+		t.Fatalf("reject of a filled key: %d", code)
+	}
+	if _, ok := h.st.GetSecret("lab", "ONE_KEY"); !ok {
+		t.Fatal("a filled key was deleted")
+	}
+}
+
+// Unticking the box, or a proposal changed since the page was shown,
+// saves the value and leaves the description waiting.
+func TestInboxFillLeavesDescriptionWaiting(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	tok := h.createToken("bot", "lab")
+	h.api("POST", "/api/v1/requests", tok, map[string]string{"name": "A_KEY", "description": "first text"})
+	h.api("POST", "/api/v1/requests", tok, map[string]string{"name": "B_KEY", "description": "first text"})
+	a, _ := h.st.GetSecret("lab", "A_KEY")
+	old := a.Ext.Proposal.Version()
+	// The agent rewrites B's description after the admin loaded the page.
+	h.api("POST", "/api/v1/requests", tok, map[string]string{"name": "B_KEY", "description": "changed text"})
+
+	h.form("/requests/fill", url.Values{"namespace": {"lab"}, "name": {"A_KEY"}, "value.A_KEY": {"a-value"}, "proposal.A_KEY": {old}})
+	h.form("/requests/fill", url.Values{"namespace": {"lab"}, "name": {"B_KEY"}, "value.B_KEY": {"b-value"}, "approvedesc": {"yes"}, "proposal.B_KEY": {old}})
+	for _, n := range []string{"A_KEY", "B_KEY"} {
+		sec, _ := h.st.GetSecret("lab", n)
+		if sec.Pending || sec.Description != "" || sec.Ext == nil || sec.Ext.Proposal == nil {
+			t.Fatalf("%s: %+v", n, sec)
+		}
+	}
+	_, body := h.get("/inbox")
+	if !strings.Contains(body, "description to approve") || !strings.Contains(body, "Approve description") {
+		t.Fatal("waiting description lacks its inline buttons")
+	}
+	// Approving from the inbox lands back on the inbox.
+	b, _ := h.st.GetSecret("lab", "B_KEY")
+	resp := h.post("/secret/lab/B_KEY/proposal/approve", url.Values{"csrf": {h.csrf()}, "back": {"inbox"}, "version": {b.Ext.Proposal.Version()}, "description": {"changed text"}})
+	resp.Body.Close()
+	if loc := resp.Header.Get("Location"); resp.StatusCode != http.StatusSeeOther || loc != "/inbox?msg=approved" {
+		t.Fatalf("approve from inbox: %d %s", resp.StatusCode, loc)
+	}
+	if b, _ = h.st.GetSecret("lab", "B_KEY"); b.Description != "changed text" {
+		t.Fatalf("not approved: %+v", b)
+	}
+}

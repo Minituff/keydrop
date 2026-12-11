@@ -359,3 +359,31 @@ func stripGroups(raw map[string]any) {
 		delete(v.(map[string]any), "batch")
 	}
 }
+
+func TestFillApprovesProposalAndReject(t *testing.T) {
+	s, _ := Open(t.TempDir(), key32())
+	s.RequestBatch("lab", []string{"R_KEY", "R_SECRET"}, "router api", "", "", "alice")
+	k, _ := s.GetSecret("lab", "R_KEY")
+	v := k.Ext.Proposal.Version()
+	got, _, err := s.FillRequests("lab", []Fill{{Name: "R_KEY", Value: []byte("k-value"), Proposal: v}}, "")
+	if err != nil || got[0].DescriptionBy != "alice" {
+		t.Fatalf("fill: %+v %v", got, err)
+	}
+	if k, _ = s.GetSecret("lab", "R_KEY"); k.Description != "router api" || k.Ext.Proposal != nil || k.Ext.DescriptionBy != "alice" {
+		t.Fatalf("not approved: %+v %+v", k, k.Ext)
+	}
+	// All or nothing: a filled name refuses the whole reject.
+	if _, err := s.RejectRequests("lab", []string{"R_SECRET", "R_KEY"}); !errors.Is(err, ErrNotPending) {
+		t.Fatalf("reject with a filled key: %v", err)
+	}
+	if _, ok := s.GetSecret("lab", "R_SECRET"); !ok {
+		t.Fatal("a refused reject deleted something")
+	}
+	out, err := s.RejectRequests("lab", []string{"R_SECRET"})
+	if err != nil || len(out) != 1 || out[0].RequestedBy != "alice" {
+		t.Fatalf("reject: %+v %v", out, err)
+	}
+	if _, ok := s.GetSecret("lab", "R_SECRET"); ok {
+		t.Fatal("rejected request still there")
+	}
+}

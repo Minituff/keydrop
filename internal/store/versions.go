@@ -191,7 +191,7 @@ func (s *Store) savedBy(sec *Secret) string {
 			switch ev.Action {
 			case "created", "replaced":
 				return ev.Actor
-			case "rolled back", "deleted":
+			case "rolled back", "deleted", "request rejected":
 				return ""
 			}
 		}

@@ -354,6 +354,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /groups/{ns}/{slug}/delete", s.admin(s.handleDeleteGroup))
 	m.HandleFunc("POST /secret/{ns}/{name}/group", s.admin(s.handleSetEntryGroup))
 	m.HandleFunc("POST /requests/fill", s.admin(s.handleFillRequests))
+	m.HandleFunc("POST /requests/reject", s.admin(s.handleRejectRequests))
 
 	m.HandleFunc("POST /api/v1/pair", s.apiPairStart) // no token yet: the admin approves
 	m.HandleFunc("POST /api/v1/pair/poll", s.apiPairPoll)

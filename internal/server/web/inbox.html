@@ -74,11 +74,12 @@
   <form method="post" action="/requests/fill" class="req-body">
   <input type="hidden" name="csrf" value="{{$.CSRF}}">
   <input type="hidden" name="namespace" value="{{.Namespace}}">
-  <p class="by">asked by {{if .AskedBy}}{{.AskedBy}}{{else}}an agent since revoked{{end}} · {{range $i, $r := .Requests}}{{if $i}}, {{end}}<a href="/secret/{{$r.Namespace}}/{{$r.Name}}">{{if eq (len $c.Requests) 1}}details or delete{{else}}{{$r.Name}}{{end}}</a>{{end}}</p>
+  <p class="by">asked by {{if .AskedBy}}{{.AskedBy}}{{else}}an agent since revoked{{end}} · {{range $i, $r := .Requests}}{{if $i}}, {{end}}<a href="/secret/{{$r.Namespace}}/{{$r.Name}}">{{if eq (len $c.Requests) 1}}details{{else}}{{$r.Name}}{{end}}</a>{{end}}</p>
   {{if .Label}}<p class="agent-text"><small>{{if .LabelBy}}{{.LabelBy}}{{else}}the agent{{end}} suggests the group <span class="badge agent">agent-written</span></small>{{.Label}}</p>{{end}}
   {{$seen := ""}}
-  {{range .Requests}}
+  {{range .Requests}}{{$r := .}}
     <input type="hidden" name="name" value="{{.Name}}">
+    {{with .Ext}}{{with .Proposal}}<input type="hidden" name="proposal.{{$r.Name}}" value="{{.Version}}">{{end}}{{end}}
     {{if .Description}}{{if and .Ext .Ext.DescriptionBy}}<p class="agent-text"><small>{{.Name}}, written by {{.Ext.DescriptionBy}} <span class="badge agent">agent-written</span></small>{{.Description}}</p>{{else}}<p class="desc"><b class="nm">{{.Name}}</b> {{.Description}}</p>{{end}}{{end}}
     {{with .Ext}}{{with .Proposal}}{{if ne $seen .Description}}<p class="agent-text"><small>{{.By}} says it's for <span class="badge agent">agent-written</span></small>{{.Description}}{{if .Usage}}<br><small>usage:</small> {{.Usage}}{{end}}</p>{{$seen = .Description}}{{end}}{{end}}{{end}}
   {{end}}
@@ -109,7 +110,16 @@
     <label class="check"><input type="checkbox" name="keepws" value="yes"> Keep leading/trailing spaces and newlines</label>
     <label class="check"><input type="checkbox" name="exact" value="yes"> <span>Save it exactly as pasted <small>(skip the check for a pasted whole line)</small></span></label>
   </details>
-  <div class="actions"><button>{{if gt (len .Requests) 1}}Save all{{else}}Save{{end}}</button></div>
+  {{if .Proposed}}<label class="check"><input type="checkbox" name="approvedesc" value="yes" checked> <span>Approve the agent's description too <small>(as shown above; other agents see it once approved)</small></span></label>{{end}}
+  <div class="actions">
+    <button>{{if gt (len .Requests) 1}}Save all{{else}}Save{{end}}</button>
+    <button class="danger secondary" form="reject-{{.ID}}">Reject{{if gt (len .Requests) 1}} all{{end}}</button>
+  </div>
+  </form>
+  <form method="post" action="/requests/reject" id="reject-{{.ID}}" hidden>
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="namespace" value="{{.Namespace}}">
+    {{range .Requests}}<input type="hidden" name="name" value="{{.Name}}">{{end}}
   </form>
 </details>
 {{end}}
@@ -134,7 +144,24 @@
   <div class="agent-text"><small>note from {{.By}}, {{fmtTime .At}} <span class="badge agent">agent-written</span></small>{{.Text}}</div>
   {{end}}
   {{with .Proposal}}<div class="agent-text"><small>description from {{.By}}, {{fmtTime .At}} <span class="badge agent">agent-written</span></small>{{.Description}}{{if .Usage}}<br><small>usage:</small> {{.Usage}}{{end}}</div>{{end}}
-  {{if or .Notes .Proposal}}<div class="actions"><a class="button secondary small" href="/secret/{{.Namespace}}/{{.Name}}">Review and approve</a></div>{{end}}
+  {{with .Proposal}}<div class="actions">
+    <form method="post" action="/secret/{{$a.Namespace}}/{{$a.Name}}/proposal/approve" class="inline">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <input type="hidden" name="back" value="inbox">
+      <input type="hidden" name="version" value="{{.Version}}">
+      <input type="hidden" name="description" value="{{.Description}}">
+      <input type="hidden" name="usage" value="{{.Usage}}">
+      <button class="small">Approve description</button>
+    </form>
+    <form method="post" action="/secret/{{$a.Namespace}}/{{$a.Name}}/proposal/reject" class="inline">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <input type="hidden" name="back" value="inbox">
+      <input type="hidden" name="version" value="{{.Version}}">
+      <button class="small danger secondary">Reject</button>
+    </form>
+    <a class="button secondary small" href="/secret/{{$a.Namespace}}/{{$a.Name}}">Edit first</a>
+  </div>{{end}}
+  {{if .Notes}}<div class="actions"><a class="button secondary small" href="/secret/{{.Namespace}}/{{.Name}}">Review notes</a></div>{{end}}
 </div>
 {{end}}
 {{end}}

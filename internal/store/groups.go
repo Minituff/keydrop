@@ -470,6 +470,11 @@ type Fill struct {
 	Name     string
 	Value    []byte
 	Variable bool
+	// Proposal is the Version of the agent's proposed description the
+	// admin saw on the card and approved with the value; "" leaves any
+	// proposal waiting. A different version (the agent changed it since)
+	// is left waiting too, rather than refusing the value.
+	Proposal string
 }
 
 // Filled says what FillRequests saved, for the audit log.
@@ -477,6 +482,9 @@ type Filled struct {
 	Name        string
 	RequestedBy string // empty: the token was revoked
 	Variable    bool
+	// DescriptionBy is set when the request's proposed description was
+	// approved with the value: the token that proposed it.
+	DescriptionBy string
 }
 
 // FillRequests saves values for pending requests in ns, all or nothing,
@@ -500,10 +508,21 @@ func (s *Store) FillRequests(ns string, fills []Fill, groupName string) ([]Fille
 		if !ok || !sec.Pending || len(sec.Value) > 0 {
 			return fail(fmt.Errorf("%s/%s %w", ns, f.Name, ErrNotPending))
 		}
-		out = append(out, Filled{Name: f.Name, RequestedBy: sec.RequestedBy, Variable: f.Variable})
+		filled := Filled{Name: f.Name, RequestedBy: sec.RequestedBy, Variable: f.Variable}
 		if _, err := s.putLocked(ns, f.Name, f.Value, nil, &f.Variable, false, nil); err != nil {
 			return fail(err)
 		}
+		if f.Proposal != "" {
+			sec := s.st.Secrets[key(ns, f.Name)]
+			if e := sec.ext(); e.Proposal != nil && e.Proposal.Version() == f.Proposal {
+				sec.Description, sec.Usage = e.Proposal.Description, e.Proposal.Usage
+				e.DescriptionBy, e.Proposal = e.Proposal.By, nil
+				sec.setExt(e)
+				filled.DescriptionBy = e.DescriptionBy
+				s.record(Event{Namespace: ns, Name: f.Name, Action: "description approved", Actor: "admin", Detail: "proposed by " + e.DescriptionBy})
+			}
+		}
+		out = append(out, filled)
 	}
 	var group *Group
 	if groupName != "" {
@@ -523,6 +542,31 @@ func (s *Store) FillRequests(ns string, fills []Fill, groupName string) ([]Fille
 		group = &cp
 	}
 	return out, group, s.commit(snap)
+}
+
+// RejectRequests deletes pending requests in ns that still have no
+// value, all or nothing: the admin's answer to "no". It returns who asked
+// for each, for the audit log. A name that's gone or already filled is
+// ErrNotPending, and nothing is deleted.
+func (s *Store) RejectRequests(ns string, names []string) ([]Filled, error) {
+	if !ValidName(ns) {
+		return nil, ErrBadName
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	snap := s.st.clone()
+	var out []Filled
+	for _, n := range names {
+		sec, ok := s.st.Secrets[key(ns, n)]
+		if !ok || !sec.Pending || len(sec.Value) > 0 {
+			s.st = snap
+			return nil, fmt.Errorf("%s/%s %w", ns, n, ErrNotPending)
+		}
+		out = append(out, Filled{Name: n, RequestedBy: sec.RequestedBy})
+		delete(s.st.Secrets, key(ns, n))
+		s.record(Event{Namespace: ns, Name: n, Action: "request rejected", Actor: "admin"})
+	}
+	return out, s.commit(snap)
 }
 
 // namePrefix is the part of an entry name before its first '_', or ""

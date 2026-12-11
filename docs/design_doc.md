@@ -770,7 +770,7 @@ every read logged, no way to just look). So an entry is either a
 ### Telling the agent what changed
 - **Push (the human adds a key):** `keydrop history [NAME]` lists what
   happened to the keys a token can see, newest first: created, replaced,
-  details changed, requested, deleted, rolled back, status, flagged, flag
+  details changed, requested, request rejected, deleted, rolled back, status, flagged, flag
   resolved, note approved or removed, description approved. It runs from a
   session-start hook. Reading history changes nothing, so nothing an
   agent does hides a change from another agent. History is kept in
@@ -807,7 +807,20 @@ every read logged, no way to just look). So an entry is either a
   Revoking the token clears the label.
 - **Filling a card:** each name has its own field and a secret/variable
   choice (secret by default). An empty field leaves that request open.
-  Saving is one store change: every value is saved, or none is.
+  Saving is one store change: every value is saved, or none is. When a
+  request carries a proposed description, the card shows it (marked
+  agent-written) with an "Approve the agent's description too" box, ticked
+  by default: saving then approves it in the same change, logged as
+  `secret.proposal.approve`. The form carries each proposal's version, so
+  only the text the admin saw is approved; if the agent changed it since,
+  the value is saved and the new text waits for approval as usual. A new
+  key is one decision, not two.
+- **Rejecting a card:** Reject (Reject all on a batch) deletes every
+  request on the card that's still waiting, all or nothing
+  (`POST /requests/reject`, logged as `secret.delete` "rejected request
+  from …"). It never deletes a key with a value. Agents see "request
+  rejected" in `keydrop history`; `keydrop wait` doesn't know and waits
+  until its timeout, as it does for a deleted request.
 - **Pasting the downloaded file:** services often hand out a file of
   `key=value` lines. The card has a "Paste the downloaded file" box,
   parsed on the server. Lines may be `key=value`, `key: value` or
@@ -899,7 +912,9 @@ limited to what it needs:
   follow the same approval as notes; the admin can approve (edited or
   not) or reject it. The form carries the proposal's version, so if the
   agent changes it while the admin is reviewing, approve and reject are
-  refused and the admin sees the new one. Once approved, the description
+  refused and the admin sees the new one. The Inbox approves or rejects
+  one as shown, without leaving the page; editing it first is on the key's
+  page. Once approved, the description
   stays marked as written by that agent until the admin changes its text
   (saving it unchanged keeps the mark).
 - Flags, statuses and notes share a per-token rate limit, 60 an hour,

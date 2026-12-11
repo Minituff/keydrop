@@ -123,6 +123,7 @@ var flashes = map[string]string{
 	"autogroups":     "Auto groups setting saved.",
 	"renewed":        "Approved. The agent picks up its new token the next time it runs keydrop; the old token now only works for that.",
 	"declined":       "Declined. The agent keeps its current token until it runs out.",
+	"reqrejected":    "Rejected. The request is gone; the agent sees \"request rejected\" in keydrop history.",
 	"canary":         "Canary setting saved.",
 	"limit":          "Saved which agents may use it.",
 	"newns":          "Saved in a new namespace. No agent can read it yet: tick the namespace for an agent on the Agents page.",
@@ -790,6 +791,10 @@ func (s *Server) handleReveal(w http.ResponseWriter, r *http.Request, _ string, 
 }
 
 func (s *Server) back(w http.ResponseWriter, r *http.Request, msg string) {
+	if r.PostFormValue("back") == "inbox" { // a fixed path: the form can't send the admin elsewhere
+		http.Redirect(w, r, "/inbox?msg="+msg, http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, "/secret/"+url.PathEscape(r.PathValue("ns"))+"/"+url.PathEscape(r.PathValue("name"))+"?msg="+msg, http.StatusSeeOther)
 }
 
