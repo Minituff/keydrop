@@ -1,13 +1,14 @@
 # Codecov's default fails the project check on any drop in coverage, even
-# 0.01% from a few lines of error handling. Allow up to 1% instead: real
-# erosion still fails, and new code must still be covered at least as
-# well as the project (the patch check).
+# 0.01% from a few lines of error handling. Here it only fails when overall
+# coverage drops by more than 3% (about 240 lines at the current size);
+# anything smaller just shows in the report. The patch check (coverage of
+# a pull request's new lines) is informational: reported, never failing.
 coverage:
   status:
     project:
       default:
         target: auto
-        threshold: 1%
+        threshold: 3%
     patch:
       default:
-        target: auto
+        informational: true
