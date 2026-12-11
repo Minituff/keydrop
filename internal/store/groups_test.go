@@ -387,3 +387,10 @@ func TestFillApprovesProposalAndReject(t *testing.T) {
 		t.Fatal("rejected request still there")
 	}
 }
+
+func TestRejectRequestsBadNamespace(t *testing.T) {
+	s, _ := Open(t.TempDir(), key32())
+	if _, err := s.RejectRequests("Bad NS", []string{"A"}); !errors.Is(err, ErrBadName) {
+		t.Fatalf("bad namespace: %v", err)
+	}
+}

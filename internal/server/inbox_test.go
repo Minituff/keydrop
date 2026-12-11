@@ -246,3 +246,24 @@ func TestInboxShowsEveryProposalItApproves(t *testing.T) {
 		t.Fatal("expected both proposals shown")
 	}
 }
+
+// A reject form that's stale or tampered with deletes nothing.
+func TestInboxRejectBadForm(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	tok := h.createToken("bot", "lab")
+	h.api("POST", "/api/v1/requests", tok, map[string]string{"name": "ONE_KEY"})
+	for name, f := range map[string]url.Values{
+		"no names":       {"namespace": {"lab"}},
+		"bad namespace":  {"namespace": {"Lab/../x"}, "name": {"ONE_KEY"}},
+		"bad name":       {"namespace": {"lab"}, "name": {"one key"}},
+		"duplicate name": {"namespace": {"lab"}, "name": {"ONE_KEY", "ONE_KEY"}},
+	} {
+		if code, body := h.form("/requests/reject", f); code != http.StatusBadRequest || !strings.Contains(body, "out of date") {
+			t.Fatalf("%s: %d", name, code)
+		}
+	}
+	if sec, ok := h.st.GetSecret("lab", "ONE_KEY"); !ok || !sec.Pending {
+		t.Fatal("a refused reject deleted the request")
+	}
+}
