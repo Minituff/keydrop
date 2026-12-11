@@ -159,7 +159,18 @@ func TestSetupGuideServed(t *testing.T) {
 	}
 }
 
-var tokenRE = regexp.MustCompile(`kd_[A-Za-z0-9_-]+`)
+// tokenRE finds the new token where the page shows it. Not just the first
+// kd_ on the page: the logout form's CSRF token comes earlier, and being
+// random base64url, it contains "kd_" about once in 10,000 pages.
+var tokenRE = regexp.MustCompile(`<code class="secret">(kd_[A-Za-z0-9_-]+)</code>`)
+
+// tokenFrom is the token shown on a page, or "".
+func tokenFrom(page string) string {
+	if m := tokenRE.FindStringSubmatch(page); m != nil {
+		return m[1]
+	}
+	return ""
+}
 
 // createToken makes a token through the Agents form and returns it.
 func (h *harness) createToken(name, ns string) string {
@@ -167,7 +178,7 @@ func (h *harness) createToken(name, ns string) string {
 	resp := h.post("/tokens", url.Values{"csrf": {h.csrf()}, "name": {name}, "namespaces": {ns}})
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
-	tok := tokenRE.FindString(string(b))
+	tok := tokenFrom(string(b))
 	if resp.StatusCode != http.StatusOK || tok == "" {
 		h.t.Fatalf("create token: %d", resp.StatusCode)
 	}
@@ -250,5 +261,17 @@ func TestSetupGuideKeepsCodeFromAgent(t *testing.T) {
 		if g.Generic && (!strings.Contains(s, "the setup code") || !strings.Contains(s, "set -C")) {
 			t.Error("generic guide lacks the setup-code rule or the master.key guard")
 		}
+	}
+}
+
+// The token is read from where the page shows it, never from a CSRF token
+// (earlier on every page) that happens to contain "kd_".
+func TestTokenFromIgnoresCSRF(t *testing.T) {
+	page := `<input type="hidden" name="csrf" value="Xq3kd_Zp9a-bc"><p><code class="secret">kd_real-token_1</code></p>`
+	if got := tokenFrom(page); got != "kd_real-token_1" {
+		t.Fatalf("got %q", got)
+	}
+	if got := tokenFrom(`<input name="csrf" value="abkd_cd">`); got != "" {
+		t.Fatalf("token from a page without one: %q", got)
 	}
 }
