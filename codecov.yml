@@ -1,0 +1,13 @@
+# Codecov's default fails the project check on any drop in coverage, even
+# 0.01% from a few lines of error handling. Allow up to 1% instead: real
+# erosion still fails, and new code must still be covered at least as
+# well as the project (the patch check).
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 1%
+    patch:
+      default:
+        target: auto

@@ -64,7 +64,9 @@ base images, BuildKit and the SBOM scanner to digests. Images built by CI link t
 its commit (build args `COMMIT`, `COMMIT_TIME`, `REPO_URL`).
 
 CI also uploads unit test coverage to Codecov. The e2e suite isn't counted,
-and an outage at Codecov doesn't fail CI.
+and an outage at Codecov doesn't fail CI. `codecov.yml` lets overall
+coverage drop by up to 1% before the check fails; new lines in a pull
+request must still be covered at least as well as the project.
 
 ## Updates and releases
 
